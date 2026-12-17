@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#06C755">
 
-<title>富士軟片文教補習班｜學員資料登記</title>
+<title>富士軟片文教補習班｜家長資料登記</title>
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 
@@ -167,11 +167,11 @@ button:disabled {
 
   <div id="registration">
 
-    <h1>學員與家長資料登記</h1>
+    <h1>家長資料登記</h1>
 
     <p class="description">
       歡迎使用學員服務系統！<br>
-      請填寫以下基本資料，完成學員與家長 LINE 帳號登記，
+      請填寫以下基本資料，完成家長 LINE 帳號登記，
       以利後續接收課程資訊及電子繳費通知。
     </p>
 
@@ -209,6 +209,15 @@ button:disabled {
         required
       >
 
+      <label for="relationship">與學生關係</label>
+      <input
+        id="relationship"
+        type="text"
+        placeholder="例如：父親、母親、祖父、祖母"
+        maxlength="30"
+        required
+      >
+
       <button id="submitBtn" type="submit">
         送出登記資料
       </button>
@@ -241,10 +250,8 @@ button:disabled {
 <script>
 "use strict";
 
-// LINE LIFF 設定
 const LIFF_ID = "2013240357-ebyG4So6";
 
-// Cloudflare Worker API
 const API_URL =
   "https://abc-parent-register-api.sinhan95.workers.dev/";
 
@@ -267,11 +274,8 @@ function hideStatus() {
   $("status").hidden = true;
 }
 
-// 初始化 LINE
 async function initializeLIFF() {
-
   try {
-
     if (!window.liff) {
       throw new Error("LINE SDK 載入失敗");
     }
@@ -281,7 +285,6 @@ async function initializeLIFF() {
     });
 
     if (!liff.isLoggedIn()) {
-
       showStatus("正在開啟 LINE 登入…");
 
       liff.login({
@@ -302,23 +305,18 @@ async function initializeLIFF() {
     }
 
     hideStatus();
-
     $("registerForm").hidden = false;
 
   } catch (error) {
-
     showStatus(
       "LINE 連線失敗：" +
       (error.message || "未知錯誤"),
       true
     );
-
   }
 }
 
-// 新增結果欄位
 function addResultRow(label, value) {
-
   const row = document.createElement("div");
   row.className = "row";
 
@@ -329,19 +327,15 @@ function addResultRow(label, value) {
   strong.textContent = value;
 
   row.append(small, strong);
-
   $("resultRows").append(row);
 }
 
-// 送出登記
 $("registerForm").addEventListener(
   "submit",
   async function(event) {
-
     event.preventDefault();
 
     if (submitted) return;
-
     if (!this.reportValidity()) return;
 
     const studentName =
@@ -353,25 +347,26 @@ $("registerForm").addEventListener(
     const parentName =
       $("parentName").value.trim();
 
+    const relationship =
+      $("relationship").value.trim();
+
     if (
       !studentName ||
       !studentId ||
-      !parentName
+      !parentName ||
+      !relationship
     ) {
       showStatus("請填寫完整資料", true);
       return;
     }
 
-    // LINE ID Token
     const idToken = liff.getIDToken();
 
     if (!idToken) {
-
       showStatus(
         "LINE 登入資訊已失效，請重新開啟登記頁面。",
         true
       );
-
       return;
     }
 
@@ -383,7 +378,6 @@ $("registerForm").addEventListener(
     showStatus("正在建立學員資料，請稍候…");
 
     try {
-
       const controller = new AbortController();
 
       const timeout = setTimeout(
@@ -394,26 +388,20 @@ $("registerForm").addEventListener(
       let response;
 
       try {
-
         response = await fetch(API_URL, {
-
           method: "POST",
-
           headers: {
             "Content-Type": "application/json"
           },
-
           body: JSON.stringify({
             idToken,
             studentName,
             studentId,
-            parentName
+            parentName,
+            relationship
           }),
-
           signal: controller.signal
-
         });
-
       } finally {
         clearTimeout(timeout);
       }
@@ -422,12 +410,10 @@ $("registerForm").addEventListener(
         .json()
         .catch(() => ({}));
 
-      // 重複登記
       if (
         response.status === 409 ||
         data.duplicate === true
       ) {
-
         showStatus(
           "這位家長已登記過此學員，無需重複登記。",
           false
@@ -436,52 +422,35 @@ $("registerForm").addEventListener(
         button.textContent = "已完成登記";
         button.disabled = true;
         submitted = true;
-
         return;
       }
 
       if (!response.ok || !data.ok) {
-
         throw new Error(
           data.error ||
           "登記失敗，請稍後再試。"
         );
-
       }
 
       submitted = true;
-
       hideStatus();
 
       $("registration").style.display = "none";
-
       $("result").style.display = "block";
 
       $("resultRows").replaceChildren();
 
-      addResultRow(
-        "學員姓名",
-        studentName
-      );
-
-      addResultRow(
-        "學員學號",
-        studentId
-      );
-
-      addResultRow(
-        "家長姓名",
-        parentName
-      );
+      addResultRow("學員姓名", studentName);
+      addResultRow("學員學號", studentId);
+      addResultRow("家長姓名", parentName);
+      addResultRow("與學生關係", relationship);
 
     } catch (error) {
-
       const uncertain =
         error.name === "AbortError" ||
         error instanceof TypeError;
 
       if (uncertain) {
-
         showStatus(
           "網路連線中斷或等待逾時。資料可能已建立，請先聯絡補習班確認，避免重複登記。",
           true
@@ -489,9 +458,7 @@ $("registerForm").addEventListener(
 
         button.textContent = "請先確認登記結果";
         button.disabled = true;
-
       } else {
-
         showStatus(
           "登記未完成：" +
           (error.message || "未知錯誤"),
@@ -500,17 +467,12 @@ $("registerForm").addEventListener(
 
         button.disabled = false;
         button.textContent = "重新送出登記資料";
-
       }
-
     }
-
   }
 );
 
-// 啟動
 initializeLIFF();
-
 </script>
 
 </body>
