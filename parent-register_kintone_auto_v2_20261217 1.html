@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06C755"><title>ABC補習班｜家長資料登記</title>
+<style>:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#20302a;background:#f4f7f5}*{box-sizing:border-box}body{margin:0}.top{background:#06c755;color:white;padding:20px 18px;text-align:center;font-weight:800;font-size:20px}.wrap{max-width:520px;margin:24px auto;padding:0 16px}.card{background:white;border-radius:18px;padding:24px;box-shadow:0 8px 28px #15352313}h1{font-size:22px;margin:0 0 8px}p{line-height:1.6;color:#52615a}.tag{font-size:13px;background:#eaf9ef;color:#087a37;border-radius:30px;padding:6px 12px;display:inline-block;margin-bottom:16px}label{display:block;font-weight:700;margin:18px 0 7px}input{display:block;width:100%;padding:13px 12px;border:1px solid #cbd7cf;border-radius:10px;font:inherit;background:white}input:focus{outline:2px solid #06c755;outline-offset:1px}button{border:0;border-radius:10px;padding:14px 18px;font:inherit;font-weight:700;cursor:pointer;width:100%;margin-top:18px;background:#06c755;color:white}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#eef4f0;color:#165c38}.status{padding:12px;border-radius:10px;background:#eef4f0;color:#24563c;font-size:14px;line-height:1.5}.error{background:#fff1f1;color:#ad2424}.result{display:none}.row{border-bottom:1px solid #edf0ee;padding:12px 0;overflow-wrap:anywhere}.row small{display:block;color:#69796f;margin-bottom:4px}.row strong{font-size:16px}.note{font-size:13px;color:#68786e;margin-top:18px}.check{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.5;margin-top:16px}.check input{width:auto;margin:3px 0 0;flex:none}.foot{text-align:center;color:#87968c;font-size:12px;margin:18px 0 36px}@media(max-width:480px){.wrap{margin:16px auto}.card{padding:20px}}</style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script></head>
+<body><div class="top">ABC補習班</div><main class="wrap"><section class="card"><span class="tag">家長資料登記 · POC 測試版</span><h1>歡迎加入 ABC補習班</h1><p>請填寫學生與家長資訊。完成後點擊送出，資料將傳送至補習班系統，待櫃台確認。</p><div id="status" class="status" role="status">正在連接 LINE，請稍候…</div>
+<form id="form" hidden><label for="student">學生姓名</label><input id="student" maxlength="60" required autocomplete="off" placeholder="例如：王小明"><label for="birthday">學生出生日期</label><input id="birthday" type="date" required><label for="parent">家長姓名</label><input id="parent" maxlength="60" required autocomplete="name" placeholder="例如：王媽媽"><label class="check"><input type="checkbox" id="consent" required><span>我同意將學生姓名、出生日期、家長姓名及 LINE 帳號識別資料送交 ABC補習班，用於家長身分綁定、收費通知與資料管理。資料會經 Cloudflare Worker 傳送至補習班 kintone，綁定狀態先設為「待確認」。</span></label><button type="submit">送出登記資料</button></form>
+<div id="result" class="result" aria-live="polite"><h1>登記資料確認</h1><p>登記資料已提交補習班，等待櫃台確認。以下為本次登記內容。</p><div id="rows"></div><button id="copy" type="button">複製登記內容</button><button id="back" class="secondary" type="button">返回修改</button><p class="note">請等待補習班確認綁定。此畫面不代表身分已通過驗證，請勿公開分享含 UID 的資料。</p></div></section><div class="foot">ABC補習班 · POC 自動登記測試</div></main>
+<script>
+'use strict';
+// Replace with the LIFF ID created in LINE Developers, e.g. 1234567890-AbCdEfGh.
+const LIFF_ID = '2013240357-ebyG4So6';
+  const API_URL = 'https://abc-parent-register-api.sinhan95.workers.dev/';
+let lineProfile = null;
+const $ = id => document.getElementById(id);
+function status(message,error=false){$('status').textContent=message;$('status').className='status'+(error?' error':'');$('status').hidden=false;}
+async function start(){
+ if(LIFF_ID==='REPLACE_WITH_YOUR_LIFF_ID'){status('尚未設定 LIFF ID。部署後請先在 LINE Developers 建立 LIFF App，再將 LIFF ID 填入 HTML。',true);return;}
+ if(!window.liff){status('LINE LIFF SDK 載入失敗，請確認網路連線。',true);return;}
+ try{
+  await liff.init({liffId:LIFF_ID});
+  if(!liff.isLoggedIn()){status('需要 LINE 登入，正在開啟登入畫面…');liff.login({redirectUri:location.href});return;}
+  lineProfile=await liff.getProfile();
+  if(!lineProfile?.userId || !lineProfile?.displayName) throw new Error('無法取得 LINE 個人檔案');
+  $('status').hidden=true;$('form').hidden=false;
+ }catch(e){status('LINE 身分資料取得失敗：'+(e?.message||'未知錯誤')+'。請確認 LIFF ID、profile 權限及 Endpoint URL。',true);}
+}
+function addRow(label,value){const d=document.createElement('div');d.className='row';const s=document.createElement('small');s.textContent=label;const b=document.createElement('strong');b.textContent=value;d.append(s,b);$('rows').append(d);}
+let summary='';
+let submitted=false;
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (submitted || !$('form').reportValidity() || !lineProfile) return;
+    const date=$('birthday').value;
+    const today=new Date();
+    const max=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    if(new Date(date+'T00:00:00')>max){alert('出生日期不能晚於今天');return;}
+    const studentName=$('student').value.trim();
+    const parentName=$('parent').value.trim();
+    if(!studentName||!parentName){alert('請填寫完整資料');return;}
+    const token=liff.getIDToken();
+    if(!token){status('無法取得 LINE 登入憑證，請重新開啟 LIFF。',true);return;}
+    const submit=$('form').querySelector('button[type="submit"]');
+    submit.disabled=true;
+    submit.textContent='資料送出中，請勿重複點擊…';
+    $('status').hidden=false;
+    status('正在驗證 LINE 身分並建立登記紀錄…');
+    try {
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),20000);
+      let res;
+      try {
+        res=await fetch(API_URL,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({idToken:token,studentName,studentBirthday:date,parentName}),
+          signal:controller.signal
+        });
+      } finally {clearTimeout(timer);}
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.ok) throw new Error(data.error||'登記失敗（HTTP '+res.status+'）');
+      submitted=true;
+      $('status').hidden=true;
+      const fields=[['學生姓名',studentName],['學生出生日期',date],['家長姓名',parentName],['LINE 顯示名稱',lineProfile.displayName],['LINE User ID',lineProfile.userId],['kintone 紀錄編號',String(data.recordId||'已建立')],['綁定狀態','待確認']];
+      $('rows').replaceChildren();
+      fields.forEach(([k,v])=>addRow(k,v));
+      summary='ABC補習班｜家長登記資料\n'+fields.map(([k,v])=>k+'：'+v).join('\n');
+      $('form').hidden=true;
+      $('result').style.display='block';
+      $('back').hidden=true;
+    } catch(err) {
+      const uncertain=err.name==='AbortError'||err instanceof TypeError;
+      status(uncertain ? '網路中斷或等待逾時。資料可能已建立，請先請櫃台檢查 kintone，再決定是否重新送出。' : '登記未確認成功：'+(err.message||'未知錯誤')+'。請先檢查資料後再試。',true);
+      if(uncertain) {
+        submit.textContent='請先向櫃台確認是否已建檔';
+        submit.disabled=true;
+      } else {
+        submit.textContent='重新送出登記資料';
+        submit.disabled=false;
+      }
+    }
+  });
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(summary);$('copy').textContent='已複製登記內容';setTimeout(()=>$('copy').textContent='複製登記內容',2000);}catch{alert('無法自動複製，請在櫃台出示畫面。');}});
+$('back').addEventListener('click',()=>{if(submitted)return;$('result').style.display='none';$('form').hidden=false;});
+start();
+</script></body></html>
