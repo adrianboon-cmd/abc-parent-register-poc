@@ -474,21 +474,6 @@ $("registerForm").addEventListener(
         parentName
       );
 
-      addResultRow(
-        "LINE 顯示名稱",
-        lineProfile.displayName
-      );
-
-      addResultRow(
-        "LINE 帳號識別碼",
-        lineProfile.userId
-      );
-
-      addResultRow(
-        "登記編號",
-        String(data.recordId || "已建立")
-      );
-
     } catch (error) {
 
       const uncertain =
